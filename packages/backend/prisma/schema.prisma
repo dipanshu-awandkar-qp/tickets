@@ -1,0 +1,325 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ORG_ADMIN
+  PROJECT_MANAGER
+  DEVELOPER
+  QA
+  REPORTER
+}
+
+model Organization {
+  id        String      @id @default(uuid())
+  name      String      @unique
+  slug      String      @unique
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  users          User[]
+  projects       Project[]
+  workflows      Workflow[]
+  teams          Team[]
+  auditLogs      AuditLog[]
+  ticketStatuses TicketStatus[]
+  ticketPriorities TicketPriority[]
+}
+
+model User {
+  id             String    @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String    @unique
+  passwordHash   String?
+  firstName      String?
+  lastName       String?
+  avatarUrl      String?
+  designation    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  isActive       Boolean   @default(true)
+  emailVerified  Boolean   @default(false)
+  role           UserRole  @default(REPORTER)
+
+  projects              ProjectMember[]
+  ticketsAsReporter     Ticket[]        @relation("reporter")
+  ticketsAsAssignee     Ticket[]        @relation("assignee")
+  comments              Comment[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  teamMembers           TeamMember[]
+  attachments           Attachment[]
+}
+
+model Project {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  key            String   @unique
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  members  ProjectMember[]
+  tickets  Ticket[]
+  workflows Workflow[]
+  sprints  Sprint[]
+  labels   Label[]
+}
+
+model ProjectMember {
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleInProject  String?
+  addedAt        DateTime @default(now())
+
+  @@id([projectId, userId])
+}
+
+model TicketStatus {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  order          Int      @default(0)
+  isDefault      Boolean  @default(false)
+  category       String   @default("todo")
+
+  tickets Ticket[]
+
+  @@unique([organizationId, name])
+}
+
+model TicketPriority {
+  id             String   @id @default(uuid())
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  level          Int      @default(0)
+
+  tickets Ticket[]
+
+  @@unique([organizationId, name])
+}
+
+model Ticket {
+  id                 String   @id @default(uuid())
+  projectId          String
+  project            Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title              String
+  description        String?
+  statusId           String
+  status             TicketStatus @relation(fields: [statusId], references: [id])
+  priorityId         String
+  priority           TicketPriority @relation(fields: [priorityId], references: [id])
+  reporterId         String
+  reporter           User     @relation("reporter", fields: [reporterId], references: [id])
+  assigneeId         String?
+  assignee           User?    @relation("assignee", fields: [assigneeId], references: [id])
+  dueDate            DateTime?
+  storyPoints        Int?
+  sprintId           String?
+  sprint             Sprint?  @relation(fields: [sprintId], references: [id])
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  closedAt           DateTime?
+  uniqueTicketNumber String   @unique
+
+  labels          TicketLabel[]
+  relationshipsFrom TicketRelationship[] @relation("from_ticket")
+  relationshipsTo   TicketRelationship[] @relation("to_ticket")
+  comments        Comment[]
+  notifications   Notification[]
+  attachments     Attachment[]
+}
+
+model Label {
+  id        String       @id @default(uuid())
+  projectId String
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  color     String?
+
+  tickets TicketLabel[]
+
+  @@unique([projectId, name])
+}
+
+model TicketLabel {
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  labelId    String
+  label      Label    @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([ticketId, labelId])
+}
+
+model TicketRelationship {
+  id           String   @id @default(uuid())
+  fromTicketId String
+  fromTicket   Ticket   @relation("from_ticket", fields: [fromTicketId], references: [id], onDelete: Cascade)
+  toTicketId   String
+  toTicket     Ticket   @relation("to_ticket", fields: [toTicketId], references: [id], onDelete: Cascade)
+  type         String
+  createdAt    DateTime @default(now())
+
+  @@unique([fromTicketId, toTicketId, type])
+}
+
+model Comment {
+  id              String    @id @default(uuid())
+  ticketId        String
+  ticket          Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User      @relation(fields: [userId], references: [id])
+  content         String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  parentCommentId String?
+  parentComment   Comment?  @relation("parentComment", fields: [parentCommentId], references: [id])
+  replies         Comment[] @relation("parentComment")
+}
+
+model Workflow {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  isDefault      Boolean  @default(false)
+
+  states      WorkflowState[]
+  transitions WorkflowTransition[]
+
+  @@unique([organizationId, projectId, name])
+}
+
+model WorkflowState {
+  id          String             @id @default(uuid())
+  workflowId  String
+  workflow    Workflow           @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  order       Int
+  isInitial   Boolean            @default(false)
+  isTerminal  Boolean            @default(false)
+
+  fromTransitions WorkflowTransition[] @relation("fromState")
+  toTransitions   WorkflowTransition[] @relation("toState")
+
+  @@unique([workflowId, name])
+}
+
+model WorkflowTransition {
+  id          String        @id @default(uuid())
+  workflowId  String
+  workflow    Workflow      @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  fromStateId String
+  fromState   WorkflowState @relation("fromState", fields: [fromStateId], references: [id])
+  toStateId   String
+  toState     WorkflowState @relation("toState", fields: [toStateId], references: [id])
+  name        String?
+  description String?
+  createdAt   DateTime      @default(now())
+
+  @@unique([workflowId, fromStateId, toStateId])
+}
+
+model Sprint {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  startDate DateTime?
+  endDate   DateTime?
+  goal      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  status    String   @default("planned")
+
+  tickets Ticket[]
+
+  @@unique([projectId, name])
+}
+
+model Team {
+  id             String      @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  members TeamMember[]
+
+  @@unique([organizationId, name])
+}
+
+model TeamMember {
+  teamId   String
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime @default(now())
+
+  @@id([teamId, userId])
+}
+
+model Notification {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  title             String
+  content           String?
+  readAt            DateTime?
+  createdAt         DateTime @default(now())
+  ticketId          String?
+  ticket            Ticket?  @relation(fields: [ticketId], references: [id])
+  relatedEntityType String?
+  relatedEntityId   String?
+}
+
+model Attachment {
+  id           String   @id @default(uuid())
+  ticketId     String
+  ticket       Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fileName     String
+  fileUrl      String
+  fileType     String
+  fileSize     Int
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AuditLog {
+  id             BigInt   @id @default(autoincrement())
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id])
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  entityType     String
+  entityId       String
+  action         String
+  details        Json?
+  timestamp      DateTime @default(now())
+}

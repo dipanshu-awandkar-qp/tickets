@@ -1,0 +1,28 @@
+{
+  "name": "Ticketing Platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enterprise-grade Ticket Management Platform inspired by Jira, Linear, and YouTrack",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm run dev -w packages/backend",
+    "dev:frontend": "npm run dev -w packages/frontend",
+    "build": "npm run build -w packages/backend && npm run build -w packages/frontend",
+    "lint": "npm run lint -w packages/backend && npm run lint -w packages/frontend",
+    "typecheck": "npm run typecheck -w packages/backend && npm run typecheck -w packages/frontend",
+    "setup": "npm install && npm run prisma:generate && npm run prisma:push && npm run prisma:seed",
+    "prisma:generate": "npx prisma generate --schema=packages/backend/prisma/schema.prisma",
+    "prisma:push": "npx prisma db push --schema=packages/backend/prisma/schema.prisma",
+    "prisma:seed": "npx ts-node packages/backend/prisma/seed.ts",
+    "prisma:migrate": "npx prisma migrate dev --schema=packages/backend/prisma/schema.prisma"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "prisma": "^6.0.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.7.0"
+  }
+}
